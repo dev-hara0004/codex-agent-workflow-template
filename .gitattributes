@@ -1,0 +1,2 @@
+# Gitがtextと判定するファイルは、OSやcore.autocrlfの設定にかかわらずLFで管理する。
+* text=auto eol=lf

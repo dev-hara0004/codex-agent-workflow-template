@@ -1,0 +1,11 @@
+# このプロジェクトをtrustedとして開いた場合に読み込まれる、安全性優先の設定。
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = false
+
+[agents]
+max_threads = 4
+# rootはdepth 0。1に固定し、直接のsubagentだけを許可して再帰生成を防ぐ。
+max_depth = 1

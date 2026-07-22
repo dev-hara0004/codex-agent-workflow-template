@@ -1,0 +1,163 @@
+# Codex execpolicy Rules (Starlark)。projectがtrustedの場合に読み込まれる。
+# Rulesはsandbox外実行時にprefix matchingで判定する補助防御であり、任意のshell表現やすべての表記揺れを完全には検出しない。
+# 表記揺れによる取りこぼしが重大になりやすいcommand familyは、通常形やdry-runを含めfamily全体をforbiddenとする。
+# 一致しないことは安全または承認済みの根拠にならない。AGENTS.md、sandbox、approval、OS・database権限、backupを併用する。
+
+prefix_rule(
+    pattern = ["git", "reset", "--hard"],
+    decision = "forbidden",
+    justification = "未コミット変更や作業履歴を失うため実行禁止です。安全な差分確認と対象限定の修正を使用してください。",
+    match = ["git reset --hard", "git reset --hard HEAD"],
+    not_match = ["git reset --soft HEAD~1", "git reset --mixed HEAD", "git -C path reset --hard"],
+)
+
+# ユーザーの未コミット変更やstashを破棄する代表的なGit表現を拒否する。
+# Git global optionや別表現は網羅できないため、AGENTS.mdの絶対禁止も常に適用する。
+prefix_rule(
+    pattern = ["git", "checkout", "--"],
+    decision = "forbidden",
+    justification = "working treeの未コミット変更を破棄し得るため実行禁止です。git diffで差分を確認してください。",
+    match = ["git checkout -- app.py", "git checkout -- ."],
+    not_match = ["git checkout main", "git switch main"],
+)
+
+# git restore --staged <file>のような安全なunstageも、このRuleでは禁止対象になる。
+# prefix matchingでは安全なunstageとworking tree破棄を完全に分離しにくいため、初期設定は安全性を優先して一律forbiddenとする。
+# unstageが必要な場合、Codexは安全なコマンドと影響を提示し、ユーザー自身に実行を依頼する。
+# 運用負担が大きい場合は、正式なmatch検証が可能になった後にpromptへの変更を再検討する。
+prefix_rule(
+    pattern = ["git", "restore"],
+    decision = "forbidden",
+    justification = "git restoreには未コミット変更を破棄する形がありprefixでは安全な形と分離できないため、保守的に実行禁止です。差分を保持する手順を検討してください。",
+    match = ["git restore app.py", "git restore --worktree .", "git restore --staged app.py"],
+)
+
+prefix_rule(
+    pattern = ["git", "stash", ["drop", "clear"]],
+    decision = "forbidden",
+    justification = "退避したユーザー変更を復旧不能にする可能性があるため実行禁止です。stash listとstash showで内容を確認してください。",
+    match = ["git stash drop", "git stash drop stash@{0}", "git stash clear"],
+    not_match = ["git stash list", "git stash show"],
+)
+
+# git cleanはoption順序を問わず、dry-runを含むcommand family全体を実行禁止とする。
+prefix_rule(
+    pattern = ["git", "clean"],
+    decision = "forbidden",
+    justification = "未追跡ファイルへの影響をoption順序から安全に分離できないため、dry-runを含め実行禁止です。対象確認用コマンドをユーザーへ提示してください。",
+    match = ["git clean -q -f", "git clean -n", "git clean --dry-run", "git clean -f", "git clean -fdx"],
+)
+
+# git -Cは対象repositoryをprefixだけで安全に限定できないため、読み取り操作を含めて実行禁止とする。
+prefix_rule(
+    pattern = ["git", "-C"],
+    decision = "forbidden",
+    justification = "対象repositoryを安全に限定できないため実行禁止です。対象pathと同等コマンドをユーザーへ提示してください。",
+    match = ["git -C path status", "git -C path reset --hard"],
+)
+
+# git pushはforce optionや強制refspecの位置を完全に判定できないため、通常pushを含むcommand family全体を実行禁止とする。
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "forbidden",
+    justification = "force表現を安全に分離できないため通常pushを含め実行禁止です。対象branchとコマンドをユーザーへ提示してください。",
+    match = ["git push origin main", "git push origin main --force", "git push origin +main", "git push --force origin main"],
+)
+
+prefix_rule(
+    pattern = ["git", "commit"],
+    decision = "prompt",
+    justification = "repository履歴を変更するため、ユーザーの明示的承認が必要です。",
+    match = ["git commit", "git commit -m message"],
+)
+
+prefix_rule(
+    pattern = ["git", "rebase"],
+    decision = "prompt",
+    justification = "commit履歴を書き換える可能性があるため、ユーザーの明示的承認が必要です。",
+    match = ["git rebase main", "git rebase --continue"],
+)
+
+prefix_rule(
+    pattern = ["git", "branch", ["-d", "-D", "--delete"]],
+    decision = "prompt",
+    justification = "branchを削除するため、対象branchと復旧方法を確認したユーザーの明示的承認が必要です。",
+    match = ["git branch -d feature", "git branch -D feature", "git branch --delete feature"],
+    not_match = ["git branch", "git branch feature"],
+)
+
+prefix_rule(
+    pattern = ["docker", "system", "prune"],
+    decision = "forbidden",
+    justification = "共有中のimage、container、network、build cacheを削除し得るため実行禁止です。対象を限定した非破壊的な確認を使用してください。",
+    match = ["docker system prune", "docker system prune -a"],
+)
+
+prefix_rule(
+    pattern = ["docker", "volume", ["rm", "prune"]],
+    decision = "forbidden",
+    justification = "永続データを削除し得るため実行禁止です。対象volumeとbackupを確認してください。",
+    match = ["docker volume rm app-data", "docker volume prune"],
+    not_match = ["docker volume ls", "docker volume inspect app-data"],
+)
+
+prefix_rule(
+    pattern = ["docker", "compose", "down"],
+    decision = "forbidden",
+    justification = "volume削除optionの位置を安全に分離できないため、optionなしを含むcommand family全体を実行禁止です。停止手順をユーザーへ提示してください。",
+    match = ["docker compose down", "docker compose down --remove-orphans -v", "docker compose down -v --remove-orphans"],
+)
+
+prefix_rule(
+    pattern = ["docker-compose", "down"],
+    decision = "forbidden",
+    justification = "volume削除optionの位置を安全に分離できないため、optionなしを含むcommand family全体を実行禁止です。停止手順をユーザーへ提示してください。",
+    match = ["docker-compose down", "docker-compose down -v", "docker-compose down --volumes"],
+)
+
+# Database固有CLIで明確にdrop/reset/wipeを指示する代表的なprefixだけを拒否する。
+# Rulesではtest用と本番・共有環境を安全に判別できないため、今回は環境別に緩和しない。
+# SQL文字列内のDROP/TRUNCATEはprefix_ruleでは安全に判定できないため、AGENTS.mdの絶対禁止も併用する。
+prefix_rule(
+    pattern = ["dropdb"],
+    decision = "forbidden",
+    justification = "databaseを削除するため実行禁止です。backupとrollbackを用意し、ユーザーへ個別に相談してください。",
+    match = ["dropdb app_development", "dropdb --if-exists app_test"],
+)
+
+prefix_rule(
+    pattern = [["rails", "rake"], "db:drop"],
+    decision = "forbidden",
+    justification = "databaseを削除するため実行禁止です。対象環境、backup、rollbackを確認してください。",
+    match = ["rails db:drop", "rake db:drop"],
+    not_match = ["rails db:migrate", "rake db:schema:dump"],
+)
+
+prefix_rule(
+    pattern = ["prisma", "migrate", "reset"],
+    decision = "forbidden",
+    justification = "databaseのresetはデータを失うため実行禁止です。非破壊的migrationを使用してください。",
+    match = ["prisma migrate reset"],
+)
+
+prefix_rule(
+    pattern = ["npx", "prisma", "migrate", "reset"],
+    decision = "forbidden",
+    justification = "databaseのresetはデータを失うため実行禁止です。非破壊的migrationを使用してください。",
+    match = ["npx prisma migrate reset"],
+)
+
+prefix_rule(
+    pattern = ["dotnet", "ef", "database", "drop"],
+    decision = "forbidden",
+    justification = "databaseを削除するため実行禁止です。対象環境、backup、rollbackを確認してください。",
+    match = ["dotnet ef database drop", "dotnet ef database drop --force"],
+)
+
+prefix_rule(
+    pattern = ["php", "artisan", ["migrate:fresh", "db:wipe"]],
+    decision = "forbidden",
+    justification = "database dataを削除するため実行禁止です。非破壊的migrationを使用してください。",
+    match = ["php artisan migrate:fresh", "php artisan db:wipe"],
+    not_match = ["php artisan migrate", "php artisan db:show"],
+)
