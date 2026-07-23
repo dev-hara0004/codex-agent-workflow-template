@@ -6,6 +6,8 @@ ExecPlanは、長時間、複数工程、中断可能、または復旧計画を
 
 ExecPlanは`docs/exec-plans/`にMarkdownで保存する。推奨ファイル名は`YYYY-MM-DD-short-topic.md`とする。実装中も更新するliving documentであり、着手前だけの計画書にしない。
 
+ExecPlanは今回の作業手順、進捗、判断、検証結果を管理する文書であり、恒久的な要件書、architecture設計書、機能設計書、テスト計画書、テスト仕様書、ADRの代替ではない。設計や検証条件の詳細は対応する正本文書へ記載し、ExecPlanからpath、section、IDで参照する。文書ごとの役割と作業モード別の要否は`AGENTS.md`と`docs/workflows/`に従う。
+
 ## ExecPlanが必要な作業
 
 - 複数コンポーネント、複数マイルストーン、または複数担当にまたがる作業

@@ -10,6 +10,8 @@ Codexと共同で、安全かつ継続的にアプリケーション開発を進
 - researcher、architect、implementer、tester、reviewerの責務分離
 - 同時writerを1つに制限するwriter lease運用
 - ExecPlanによる長時間作業の進捗・判断・検証結果の永続化
+- 4つの作業モードによる工程、成果物、実装開始条件の切替
+- 要件、architecture、機能設計、テスト計画、テスト仕様、ADRの再利用可能なtemplate
 - 同一commandや同一原因に対する過剰な再試行の防止
 - Git、database、Docker volumeなどの破壊的操作への保守的な制限
 - network accessを初期状態で無効化した`workspace-write` sandbox
@@ -31,12 +33,26 @@ AGENTS.md
     └── default.rules
 docs/
 ├── PLANS.md
+├── workflows/
+│   ├── small-change.md
+│   ├── feature-development.md
+│   ├── system-build.md
+│   └── investigation-poc.md
+├── templates/
+│   ├── requirements-template.md
+│   ├── non-functional-requirements-template.md
+│   ├── architecture-template.md
+│   ├── feature-design-template.md
+│   ├── test-plan-template.md
+│   ├── test-spec-template.md
+│   └── adr-template.md
+├── requirements/
+├── designs/
+├── test-plans/
+├── test-specs/
 ├── exec-plans/
-│   └── .gitkeep
 ├── architecture/
-│   └── .gitkeep
 └── adr/
-    └── .gitkeep
 ```
 
 | ファイル | 役割 |
@@ -46,9 +62,80 @@ docs/
 | `.codex/agents/*.toml` | custom agentごとの責務、権限、停止条件 |
 | `.codex/rules/default.rules` | sandbox外commandに対する補助的なexecpolicy Rules |
 | `docs/PLANS.md` | 長時間作業で使用するExecPlan規約とtemplate |
+| `docs/workflows/` | 作業モード別の工程、成果物、省略条件、実装開始条件 |
+| `docs/templates/` | 要件、設計、テスト、ADR文書の開始template |
+| `docs/requirements/` | 要件書と非機能要件書の保存先 |
+| `docs/designs/` | 機能別設計書の保存先 |
+| `docs/test-plans/` | システム全体のテスト計画書の保存先 |
+| `docs/test-specs/` | 機能別テスト仕様書の保存先 |
 | `docs/exec-plans/` | 個別作業のExecPlan保存先 |
 | `docs/architecture/` | architecture資料の保存先 |
 | `docs/adr/` | Architecture Decision Recordの保存先 |
+
+## 作業モード
+
+依頼開始時に次の4つから1つを選びます。ユーザーが指定したmodeを優先し、指定がない場合はCodexが依頼内容、既存コード、変更範囲、成果物の目的から判定します。判定後、mode、理由、予定成果物、主要工程、実装開始条件を日本語で報告します。
+
+| 作業モード | 用途 | 主な成果物 |
+| --- | --- | --- |
+| `Small Change` | 局所的なbug fix、軽微な表示・文言変更、限定的な修正 | code・config・既存文書の最小差分、focused test結果。独立設計書・テスト仕様書・ExecPlanは原則不要 |
+| `Feature Development` | 既存システムへの新機能追加、複数layer、API・database・認証・外部連携の変更 | 中規模以上では機能設計書、機能テスト仕様書、ExecPlan。影響時は全体architecture等も更新 |
+| `System Build` | 要件整理から新規システム全体を構築 | 要件・非機能要件、全体architecture、data architecture、システムテスト計画、主要機能の設計・テスト仕様、ADR、milestone別ExecPlan |
+| `Investigation / PoC` | 技術調査、実現可能性検証、候補比較、本番前の試作 | 目的、仮説、条件、evidence、採否判断、本番との差分、破棄・移行方針 |
+
+`System Build`では、本格実装より前に目的、利用者、scope、主要要件、architecture、component責務、data model、主要interface、error handling、security、受け入れ条件、システムテスト計画、未決事項、初回milestoneのExecPlanを少なくとも`Draft`として作成します。調査、設計、PoCはこのgateの前でも進められます。
+
+### 作業モードの指定方法
+
+依頼の先頭に`作業モード: <mode>`を記載してください。指定しない場合はCodexが判定します。
+
+#### Feature Developmentの依頼例
+
+```text
+作業モード: Feature Development
+
+目的:
+既存システムへ〇〇機能を追加する。
+
+期待する成果物:
+- 現状調査
+- 機能設計書
+- テスト仕様書
+- ExecPlan
+- 実装とテスト
+
+既存の全体設計書は、今回の変更に影響する場合だけ更新する。
+```
+
+#### System Buildの依頼例
+
+```text
+作業モード: System Build
+
+目的:
+要件整理から新規Webアプリケーション全体を構築する。
+
+期待する成果物:
+- 要件書
+- 非機能要件書
+- システム設計書
+- データモデル
+- テスト計画書
+- 機能別設計書
+- 機能別テスト仕様書
+- milestoneごとのExecPlan
+- 実装とテスト
+```
+
+### Workflowとtemplateの使い方
+
+Codexは`AGENTS.md`でmodeを選び、対応する`docs/workflows/*.md`を読みます。workflowは工程、成果物、実装開始条件の正本です。必要な恒久文書は`docs/templates/`から作成し、対応する成果物directoryへ保存します。不要な項目は`N/A`または削除とし、不明点は捏造せず`TBD`または未決事項にします。
+
+同じ情報は複数文書へ複製せず、最も適切な文書を正本として他から参照します。`Small Change`と局所的・低リスクな`Feature Development`では独立文書を省略でき、`System Build`ではworkflow所定の文書を原則必須とします。文書作成自体を目的にせず、実装、運用、検証、reviewに使う文書だけを維持します。
+
+`System Build`と中規模以上の`Feature Development`では、MarkdownのIDと関連文書欄で次のtraceabilityを可能な範囲で維持します。
+
+`Requirement ID → Design section → Test case ID → Automated test → Execution result`
 
 ## 導入方法
 
@@ -62,9 +149,34 @@ docs/
 
 ### 既存repositoryへ導入する場合
 
-repository rootへ`AGENTS.md`、`.codex/`、`docs/PLANS.md`をコピーします。
+repository rootへ、次の3つをコピーまたは統合します。
 
-既存の同名ファイルがある場合は上書きせず、適用範囲、指示の優先順位、既存ルールとの競合を確認して統合してください。階層ごとに異なる規則が必要な場合は、対象directoryへより近い`AGENTS.md`または`AGENTS.override.md`を配置します。
+- `AGENTS.md`
+- `.codex/`
+- `docs/`
+
+`docs/PLANS.md`だけではなく、作業モード、文書template、成果物保存先を含む`docs/`全体が必要です。導入先で、少なくとも次のpathが欠落していないことを確認してください。
+
+- `docs/workflows/`
+- `docs/templates/`
+- `docs/PLANS.md`
+- `docs/requirements/`
+- `docs/architecture/`
+- `docs/designs/`
+- `docs/test-plans/`
+- `docs/test-specs/`
+- `docs/adr/`
+- `docs/exec-plans/`
+
+既存repositoryに同名の`AGENTS.md`、`.codex/`、`docs/`がある場合は無条件に上書きせず、既存内容とtemplate内容を読み、適用範囲、指示の優先順位、既存ルールとの競合を確認して統合してください。既存の設計書、ADR、テスト文書を削除または置換せず、必要な共通規則、workflow、template、保存先だけを安全に追加・統合します。階層ごとに異なる規則が必要な場合は、対象directoryへより近い`AGENTS.md`または`AGENTS.override.md`を配置します。
+
+導入後は、次を確認します。
+
+1. `AGENTS.md`から参照される`docs/workflows/`内のworkflow pathがすべて存在する。
+2. `docs/templates/`に文書templateが存在する。
+3. `.codex/config.toml`と`.codex/agents/`内のcustom agent設定が存在する。
+4. `AGENTS.md`のproject固有commandのTODOを、実際のrepositoryのREADME、設定、CIに基づいて更新する。
+5. `git status --short`と`git diff`でGit差分を確認し、既存資産の削除、意図しない置換、想定外の生成物がないことを確認する。
 
 Codexのproject設定として利用する際は、内容を確認したうえでrepositoryをtrusted projectとして扱ってください。project `.codex` layerとproject-local Rulesは、trustedなrepositoryでの利用を前提とします。
 
@@ -86,14 +198,16 @@ Codexのproject設定として利用する際は、内容を確認したうえ�
 
 | Agent | 主な責務 | 書き込み |
 | --- | --- | --- |
-| `researcher` | 既存コード、設定、依存関係、公式仕様の根拠調査 | 禁止 |
-| `architect` | 設計案、データフロー、移行、risk、受け入れ条件の整理 | 禁止 |
-| `implementer` | 本番コードと直接不可分なunit testの実装 | writer leaseの許可path内のみ |
-| `tester` | 既存テストの動的な独立検証、失敗分類、回帰観点の整理 | repository・workspace内は禁止 |
-| `reviewer` | コード差分の静的レビュー | 禁止 |
-| メインエージェント | 進行管理、writer lease、結果統合、最終判断 | activeなwriter leaseがある場合のみ |
+| `researcher` | mode別の既存実装、要件前提、技術制約、類似事例、外部仕様の根拠調査 | 禁止 |
+| `architect` | mode別の全体・機能設計、非機能要件、ADR候補の内容案 | 禁止 |
+| `implementer` | code phaseの本番code・直接不可分なunit testと、writer leaseでpath・更新目的を明示された文書の更新 | writer leaseの許可path内のみ |
+| `tester` | 動的な独立検証と、mode別テスト計画・テスト仕様の内容案 | repository・workspace内は禁止 |
+| `reviewer` | codeと要件・設計・テスト・ExecPlan間の静的な整合review | 禁止 |
+| メインエージェント | mode選択、開始条件判定、writer lease、結果統合、文書決定、traceabilityと同期の確認 | activeなwriter leaseがある場合のみ |
 
 subagentは別のsubagentを起動しません。workspaceを編集可能なagentは、メインエージェントを含め同時に1つだけです。
+
+文書作成・更新もworkspace writeです。read-only agentは内容案だけを返し、保存はメインエージェントがactiveなwriter leaseを持つwriterへ割り当てます。
 
 ## Writer Lease
 
@@ -186,6 +300,8 @@ Rulesに一致しなかったことを、安全、非破壊的、またはapprov
 
 ExecPlanは作業開始時だけの計画書ではなく、進捗、発見事項、Decision Log、検証結果、最終結果を継続的に更新するliving documentです。
 
+ExecPlanは今回の進め方と現在地を扱う文書です。恒久的な要件書、architecture設計書、機能設計書、テスト計画書、テスト仕様書、ADRの代替にはせず、対応する正本文書を参照します。
+
 ## プロジェクト導入時の調整
 
 このテンプレートを実際のアプリケーションへ導入したら、少なくとも次を更新してください。
@@ -197,6 +313,8 @@ ExecPlanは作業開始時だけの計画書ではなく、進捗、発見事項
 - schema、migration、deployment、generated codeなど注意が必要なpath
 - CIで実行する正式な検証command
 - project固有のDefinition of Done
+- 4つの作業モードの判定基準、成果物、省略条件、実装開始条件がprojectの規模と規制要件に合うか
+- 要件ID、設計section、test case、自動テスト、実行結果を結ぶproject固有のtraceability方法
 
 README、package scripts、CI、既存設定から確認できたcommandだけを記載し、推測したcommandを標準手順にしないでください。
 
