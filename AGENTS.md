@@ -35,6 +35,24 @@ Codexは、ユーザーの目的を満たすために、既存資産を尊重し
 - 同名ファイルがある場合は内容を読み、保持・統合・競合回避の方針を決める。
 - 変更対象、対象外、検証方法、破壊的操作の有無を明確にする。
 
+## 作業モードの選択
+
+repository状態と依頼を分類するための最小限の事前確認後、mode固有の調査または実装を始める前に、次の4種類から1つを選択し、対応するworkflow文書を読む。
+
+| 作業モード | 判定基準 | Workflow |
+| --- | --- | --- |
+| `Small Change` | 局所的なbug fix、軽微な表示・文言変更、既存仕様を大きく変えず変更範囲と影響範囲が限定的な修正 | `docs/workflows/small-change.md` |
+| `Feature Development` | 既存システムへ新しいユーザー価値を追加する変更。複数layer、新しいAPI、database変更、認証、外部連携などへ及ぶが、システム全体の新規構築ではない | `docs/workflows/feature-development.md` |
+| `System Build` | 要件整理から新規システム全体を構築する作業。application実装がほぼなく、技術選定、architecture、data model、主要機能を新規定義し、複数の主要機能を段階的に実装する | `docs/workflows/system-build.md` |
+| `Investigation / PoC` | 技術調査、実現可能性検証、library・architecture候補の比較、または本番実装ではない試作 | `docs/workflows/investigation-poc.md` |
+
+- ユーザーが作業モードを明示した場合は、その指定を優先する。
+- 指定がない場合は、依頼内容、既存コード、変更範囲、成果物の目的からメインエージェントが判定する。
+- 判定後、選択した作業モード、判定理由、作成予定の成果物、実行予定の主要工程、実装開始前に必要な条件を日本語で報告する。
+- ユーザー指定とrepository状態に重大な矛盾がある場合だけ停止して報告する。軽微な曖昧さは合理的な仮定、`TBD`、または未決事項として明示して進める。
+- 調査によって判定基準を満たさなくなった場合は、適切なmodeへ切り替え、理由、成果物、工程、実装開始条件を再報告する。
+- 詳細な工程、mode固有の成果物、省略条件、実装開始条件は対応するworkflow文書を正本とし、このファイルへ重複記載しない。
+
 ## 5. 計画が必要になる条件
 
 次のいずれかに該当する場合は、実装前に計画を作る。長時間または中断可能性のある作業では`docs/PLANS.md`に従い、`docs/exec-plans/`にExecPlanを保存する。
@@ -56,14 +74,45 @@ Codexは、ユーザーの目的を満たすために、既存資産を尊重し
 5. **レビュー**: 正確性、セキュリティ、データ損失、互換性、transaction/concurrency、validation/error handling、テスト、保守性を確認する。
 6. **完了確認**: 差分、検証結果、未解決事項、ユーザー変更の保全を確認して日本語で報告する。
 
+## 文書の役割分担と更新規則
+
+- **要件書**: 何を実現するかを定義する。
+- **非機能要件書**: システムが満たす品質水準を、測定条件と合否基準とともに定義する。対象はperformance、availability、reliability、scalability、security、privacy、accessibility、maintainability、observability、backup / recovery、compatibility、operational constraintsを必要に応じて含む。
+- **architecture設計書**: システム全体をどう構成するかを定義する。
+- **機能設計書**: 個別機能をどう実現するかを定義する。
+- **テスト計画書**: システム全体をどう検証するかを定義する。
+- **テスト仕様書**: 何をどの条件で確認するかをtest case単位で定義する。
+- **ADR**: なぜその設計判断を選択したかを記録する。
+- **ExecPlan**: 今回の作業をどのように進め、現在どこまで進んだかを記録する。
+
+要件書は「何を実現するか」、非機能要件書は「どの品質水準を満たすか」、architecture設計書は「それらの要件をどの構成で実現するか」、テスト計画書は「その品質水準をどう検証するか」をそれぞれ正本として扱う。
+
+ExecPlanを恒久的な要件書、設計書、テスト計画書、テスト仕様書の代替として扱わない。詳細は最も適切な正本文書へ記載し、他文書からID、section、pathで参照する。
+
+- 実装中に設計が変わった場合は、codeだけでなく対応する設計書も更新する。
+- 要件変更時は、要件書と影響を受ける設計書・テスト仕様書を更新する。
+- テスト仕様変更時は、対応する自動テストとの関係を確認する。
+- 完了時に、要件、設計、テスト、codeの不一致がないことを確認する。
+- 軽微な変更では独立文書を不要とできるが、既存文書へ影響する場合は更新する。
+- 文書の作成・更新もworkspace writeであり、writer leaseの対象とする。read-only agentに文書を直接保存させない。
+
+### 過剰な文書作成の防止
+
+- `Small Change`では、原則として独立した設計書やテスト仕様書を作成しない。
+- `Feature Development`でも、局所的で低リスクな変更はworkflow記載の条件に従い独立文書を省略できる。
+- `System Build`では、workflowで定義した文書を原則必須とする。
+- 同じ情報を複数文書へ無意味に重複させず、詳細は最も適切な正本文書に置いて他から参照する。
+- 空の項目を埋めるために内容を捏造しない。不明点は`TBD`または未決事項として明示する。
+- 文書作成自体を目的化せず、実装、運用、検証、reviewに利用されない文書を増やさない。
+
 ## 7. サブエージェントの役割分担
 
-- メインエージェントが進行管理、最終判断、結果統合を担当する。
-- `researcher`は既存コード、設定、依存関係、類似実装、公式仕様を読み取り専用で調査する。
-- `architect`は既存方式に沿った設計、変更対象、データフロー、エラー処理、移行、リスク、受け入れ条件を読み取り専用で整理する。
-- `implementer`は承認された計画と割り当てられたrepository-relative pathに限り、本番コードと実装に直接不可分なunit testを変更し、対象を限定したテストを実行する。
-- `tester`はread-onlyの独立検証担当として、既存テストの実行、結果記録、失敗原因の分類、integration/E2E/回帰観点の確認、テスト不足の指摘、acceptance criteriaの確認を行う。repositoryおよびworkspace内のファイルは変更しない。
-- `reviewer`はコード差分を静的にレビューし、正確性、セキュリティ、回帰、保守性、テスト不足を指摘する。テスト実行とファイル変更は行わない。
+- メインエージェントは作業モードを選択してworkflow文書を読み、進行管理、最終判断、agent結果の統合、必要な文書成果物の決定を担当する。設計書、テスト仕様書、ExecPlanを混同せず、実装開始条件を判定し、要件・設計・テスト・code間のtraceabilityと完了時の同期を確認する。文書保存はactiveなwriter leaseを持つwriterへ割り当てる。
+- `researcher`は選択modeに必要な既存コード、設定、依存関係、類似実装、公式仕様を読み取り専用で調査し、根拠付きの材料を返す。`System Build`では要件の前提、技術制約、類似システム、外部仕様を、`Feature Development`では既存実装、既存設計、影響範囲、類似機能を調査する。文書は直接変更しない。
+- `architect`は選択modeに応じて、メインエージェントが保存できる設計成果物の内容案を読み取り専用で作成する。`System Build`ではシステム全体設計、component分割、data architecture、deployment、security、非機能要件、ADR候補を、`Feature Development`では機能設計、既存構成への影響、interface、migration、受け入れ条件を整理し、要件やテスト仕様との矛盾を確認する。文書は直接変更しない。
+- `implementer`は承認された要件、設計書、テスト仕様書、ExecPlanとwriter leaseに従う。code変更を担当するphaseでは本番codeと実装に直接不可分なunit testを担当する。文書はwriter leaseで対象pathと更新目的が明示された場合だけ変更でき、割り当てがない場合は必要な更新対象をメインエージェントへ報告する。codeと文書を同じphaseで変更する場合も、文書だけを更新するphaseの場合も、writer leaseへ対象pathと目的を明記する。設計変更が必要な場合は既存文書を独断で書き換えず、理由と影響をメインエージェントへ返す。
+- `tester`はread-onlyの独立検証担当として、選択modeに応じたテスト計画・テスト仕様の内容案、既存テストの結果、失敗分類、回帰観点、acceptance criteriaを返す。`System Build`では全体test strategy、test levels、entry / exit criteria、品質目標を、`Feature Development`では正常系、異常系、境界値、security、regression観点を整理し、要件ID、設計項目、test case、自動テストの対応を確認する。repositoryおよびworkspace内のファイルと文書は変更しない。
+- `reviewer`はcode差分だけでなく、要件書、設計書、テスト計画書、テスト仕様書、ExecPlan間の整合を読み取り専用でreviewする。要件の設計反映、重要な設計のテスト仕様反映、実装と設計の一致、自動テストとtest caseの対応漏れ、古い文書を確認する。テスト実行とファイル変更は行わない。
 - 調査と設計は互いに独立している場合のみ並列実行できる。
 - workspaceを編集可能なagentは、メインエージェントを含め全体で同時に1つだけとする。メインエージェントはwriter leaseを管理する。
 - writer leaseには、lease identifier、holder、phase、allowed repository-relative paths、expected generated paths、acquired time、released time、completion statusを記録する。ExecPlanを使用する作業ではExecPlanへ、使用しない作業ではメインエージェントの進捗記録へ残す。
@@ -186,7 +235,10 @@ Rulesで安全に表現できる操作は`prompt`と整合させる。approval�
 - 入力境界でvalidationし、エラーを握りつぶさず、利用者に必要な情報と内部診断情報を分離する。
 - security-sensitiveな処理は最小権限、fail closed、明示的なauthorizationを優先する。
 - コメントは「何を」より、コードだけでは分からない「なぜ」と制約を記述する。
-- `implementer`は実装と直接不可分なunit testだけを、明示された編集可能path内で追加・修正する。integration/E2E/回帰観点の独立確認はread-onlyの`tester`が担当し、追加変更が必要なら別のwrite phaseとして`implementer`へ割り当てる。
+- `implementer`はcode変更を担当するphaseでは、本番codeと実装に直接不可分なunit testを、writer leaseで明示された編集可能path内に限って追加・修正する。integration/E2E/回帰観点の独立確認はread-onlyの`tester`が担当し、追加変更が必要なら別のwrite phaseとして`implementer`へ割り当てる。
+- `implementer`が文書を変更できるのは、writer leaseに対象となるrepository-relative pathと更新目的が明示されている場合だけとする。要件書、非機能要件書、architecture設計書、機能設計書、テスト計画書、テスト仕様書、ADR、ExecPlan、READMEを独断で変更してはならない。
+- codeと文書を同じphaseで変更する場合は両方のpathをwriter leaseのallowed repository-relative pathsへ含める。文書だけを更新するphaseとして`implementer`を割り当てる場合もwriter leaseを必須とする。
+- 文書更新が割り当てられていない場合、`implementer`はcode変更に伴って更新が必要な文書と理由をメインエージェントへ報告する。設計変更が必要と判明した場合は既存文書を独断で書き換えず、理由、影響、選択肢をメインエージェントへ返す。
 
 ## 14. テストおよび検証規約
 
